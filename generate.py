@@ -1,11 +1,5 @@
-#!/usr/bin/env python3
-#
-# A simple example of how to set up a DREAM simulation with bootstrap current.
-#
-import numpy as np
-
+# A minimal simulation for benchmarking bootstrap current.
 from DREAM.DREAMSettings import DREAMSettings
-
 import DREAM.Settings.Solver as Solver
 import DREAM.Settings.Equations.IonSpecies as Ions
 import DREAM.Settings.Equations.OhmicCurrent as OhmicCurrent
@@ -13,89 +7,79 @@ import DREAM.Settings.Equations.ElectricField as ElectricField
 import DREAM.Settings.Equations.BootstrapCurrent as BootstrapCurrent
 import DREAM.Settings.Equations.ColdElectronTemperature as Temperature
 
-import ASDEXU
+import AUG_data
 
-NT = 1
-TMAX = 1e-3
 
 NR = 100
 
-INCLUDE_BOOTSTRAP_IN_INITIAL_CURRENT = False
-NONLINEAR_SOLVER = True
 
-def getProfiles():
+
+def run_simulation(shotnumber, time):
     """
-    Returns profiles for electron temperature, electron density and ion temperature.
-    These profiles are fitted from AUGD/IDF data for ASDEX Upgrade discharge #32305 @ t = 1.8103 s.
+    Sets up a simple DREAM simulation with bootstrap current included and runs it.
+    Returns the corresponding DREAMOutput object.
+
+    int shotnumber: AUG shotnumber to load input data for.
+    float time:     Timepoint in AUG shot to load input data.
     """
-    def p(p0, coeffs):
-        return lambda r: p0*np.poly1d(np.flip(coeffs))(r**2)
+    # load AUG input profiles
+    idf = AUG_data.IDF(shotnumber, time)
+    profile_data = idf.load()
 
-    te_coeffs = [0.994, -0.922, 19.837, -211.339, 900.765, -1978.44, 2360.032, -1449.313, 358.447]
-    ne_coeffs = [0.994, 0.941, -24.927, 206.672, -884.368, 2065.323, -2670.298, 1797.844, -491.933]
-    ti_coeffs = [0.997, -5.179, 26.581, -96.837, 240.105, -378.705, 349.822, -167.213, 30.567]
+    # load AUG equilibrium
+    ide = AUG_data.IDE(shotnumber, time)
+    equilibrium_file = ide.load()
 
-    return p(4.235e3, te_coeffs), p(5.466e19, ne_coeffs), p(4.019e3, ti_coeffs)
 
-def generate():
-    """
-    Sets up a simple DREAM simulation with bootstrap current included and returns the corresponding DREAMSettings object.
-    """
-
+    # DREAM simulation setup
     ds = DREAMSettings()
 
-    ASDEXU.setMagneticField(ds, nr=NR)
-    a = ASDEXU.a
-
-    r = np.linspace(0, 1, NR)
-
-    te, ne, ti = getProfiles()
-
-
-    # Set electric field
-    ds.eqsys.E_field.setType(ElectricField.TYPE_SELFCONSISTENT)
-    ds.eqsys.E_field.setBoundaryCondition(ElectricField.BC_TYPE_PRESCRIBED, V_loop_wall_R0=0, R0=ds.radialgrid.R0)
-
-
-    # Set Ohmic current
-    johm = 1 - .9 * r**2
-    ds.eqsys.j_ohm.setInitialProfile(johm, radius=r*a, Ip0=ASDEXU.Ip)
-    ds.eqsys.j_ohm.setConductivityMode(OhmicCurrent.CONDUCTIVITY_MODE_SAUTER_COLLISIONAL)
-
-    # Include bootstrap current
+    # include bootstrap current
     ds.eqsys.j_bs.setMode(BootstrapCurrent.BOOTSTRAP_MODE_ENABLED)
-    if INCLUDE_BOOTSTRAP_IN_INITIAL_CURRENT:
-        ds.eqsys.j_bs.setInitMode(BootstrapCurrent.BOOTSTRAP_INIT_MODE_TOTAL)
-    else:
-        ds.eqsys.j_bs.setInitMode(BootstrapCurrent.BOOTSTRAP_INIT_MODE_OHMIC) # default init mode
+    ds.eqsys.j_bs.setInitMode(BootstrapCurrent.BOOTSTRAP_INIT_MODE_OHMIC)   # this doesn't matter in this benchmark
 
-    # Set temperature
-    ds.eqsys.T_cold.setPrescribedData(te(r), radius=r*a)
-    ds.eqsys.T_cold.setType(Temperature.TYPE_PRESCRIBED)
+    # set geometry
+    ds.radialgrid.setNumerical(equilibrium_file)
+    ds.radialgrid.setNr(NR)
 
+    # set electron temperature
+    ds.eqsys.T_cold.setPrescribedData(profile_data["electron_temperature"], radius=profile_data["radius"])
+    
+    # set ions (D and C)
+    fD = (6 - profile_data["effective_charge"]) / 5
+    fC = (profile_data["effective_charge"] - 1) / 30
+    ds.eqsys.n_i.addIon(
+        name="D", Z=1, 
+        iontype=Ions.IONS_PRESCRIBED_FULLY_IONIZED, 
+        n=fD * profile_data["electron_density"],
+        T=profile_data["ion_temperature"],
+        r=profile_data["radius"]
+    )
+    ds.eqsys.n_i.addIon(
+        name="C", Z=6, 
+        iontype=Ions.IONS_PRESCRIBED_FULLY_IONIZED, 
+        n=fC * profile_data["electron_density"],
+        T=profile_data["ion_temperature"],
+        r=profile_data["radius"]
+    )
 
-    # Add ions
-    ds.eqsys.n_i.addIon(name='D', Z=1, iontype=Ions.IONS_DYNAMIC_FULLY_IONIZED, n=.8*ne(r), r=r*a, T=ti(r))
-    ds.eqsys.n_i.addIon(name='B', Z=5, iontype=Ions.IONS_DYNAMIC_FULLY_IONIZED, n=.04*ne(r), r=r*a, T=ti(r))
-
-    # Disable kinetic grids
-    ds.hottailgrid.setEnabled(False)
+    # minimum setup for running simulation
+    ds.radialgrid.setWallRadius(1.1*ds.radialgrid.a)
     ds.runawaygrid.setEnabled(False)
-
-    # Select solver
-    if NONLINEAR_SOLVER:
-        ds.solver.setType(Solver.NONLINEAR)
-    else:
-        ds.solver.setType(Solver.LINEAR_IMPLICIT)
+    ds.hottailgrid.setEnabled(False)
+    ds.eqsys.E_field.setType(ElectricField.TYPE_SELFCONSISTENT)
+    ds.eqsys.E_field.setInitialProfile(1)
+    ds.eqsys.E_field.setBoundaryCondition(ElectricField.BC_TYPE_PRESCRIBED, V_loop_wall_R0=0, R0=ds.radialgrid.R0)
+    ds.eqsys.j_ohm.setConductivityMode(OhmicCurrent.CONDUCTIVITY_MODE_SAUTER_COLLISIONAL) 
+    ds.solver.setType(Solver.NONLINEAR)
 
     # Set time stepper
-    ds.timestep.setTmax(TMAX)
-    ds.timestep.setNt(NT)
+    ds.timestep.setTmax(1e-6)
+    ds.timestep.setNt(1)
 
-    return ds
+    # run simulation
+    do = DREAM.runiface(ds)
+    
+    return do
 
 
-if __name__ == '__main__':
-
-    ds = generate()
-    ds.save("dream_settings.h5")
