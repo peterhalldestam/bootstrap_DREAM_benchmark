@@ -1,4 +1,4 @@
-## download AUG experimental data (profiles from IDF, equilibrium from IDE)
+# download AUG experimental data (IDA framework)
 import os
 import sys
 import numpy as np
@@ -15,13 +15,18 @@ except ModuleNotFoundError:
     TOK_ACCESS = False
 
 
-
 class IDF:
 
     def __init__(self, shotnumber, time):
         """
         Class for downloading IDF profiles, being part of IDA framework using IDE equilibrium.
-        Here we only consider profiles relevant for calculating the bootstrap current profile, as well as the bootstrap current itself.
+        Profiles gathered from IDF:
+            "bootstrap_current"
+            "electron_density"
+            "electron_temperature"
+            "ion_temperature"
+            "effective_charge"
+            ("ion_density") <-- not explicitly used in DREAM, but compared with
 
         int shotnumber: AUG shot to obtain data for.
         float time:     Timepoint of profiles in seconds.
@@ -29,7 +34,7 @@ class IDF:
         self.shotnumber = shotnumber
         self.time = time
 
-
+    
     def load(self):
         """
         Load IDF profiles from either pre-downloaded loadfile or directly from AUG shotfile.
@@ -50,38 +55,40 @@ class IDF:
         # time index for profiles
         it = np.argmin(np.abs(idf.getobject("time") - self.time)) 
 
-        # radial grid
-        equ = sf.EQU(shotnumber, diag="IDE")
+        # radial grid from normalised poloidal flux 'rho_pol'
+        equ = sf.EQU(self.shotnumber, diag="IDE")
         _rho_pol = np.linspace(0, 1, 1_000)
-        R, _ = sf.rhoTheta2rz(equ, _rho_pol, 0, t_in=time, coord_in="rho_pol")
+        R, _ = sf.rhoTheta2rz(equ, _rho_pol, 0, t_in=self.time, coord_in="rho_pol")
         rho_pol = idf.getareabase("cde_rp")[:,it]
         self.radius = sc.interp1d(_rho_pol, R[0,0,:] - R[0,0,0])(rho_pol) # DREAM coordinate system
 
         # bootstrap current profile
-        self.bootstrap_current = idf.getobject("cde_bs")[it,:]
+        self.bootstrap_current = np.array(idf.getobject("cde_bs")[it,:])
         
         # electron profiles
-        self.electron_density = idf.getobject("cde_ne")[it,:]
-        self.electron_temperature = idf.getobject("cde_te")[it,:]
+        self.electron_density = np.array(idf.getobject("cde_ne")[it,:])
+        self.electron_temperature = np.array(idf.getobject("cde_te")[it,:])
 
         # ion profiles
-        self.ion_density = idf.getobject("cde_ni")[it,:]
-        self.ion_temperature = idf.getobject("cde_ti")[it,:]
-        self.effective_charge = idf.getobject("cde_zeff")[it,:]
+        self.ion_density = np.array(idf.getobject("cde_ni")[it,:])
+        self.ion_temperature = np.array(idf.getobject("cde_ti")[it,:])
+        self.effective_charge = np.array(idf.getobject("cde_zeff")[it,:])
 
         # save to .h5 file
         profile_data = self.as_dict
         DREAM.DREAMIO.SaveDictAsHDF5(self.loadfile, profile_data)
         return profile_data
 
+   
     @property
     def loadfile(self):
-        return f"aug_data/profiles_{self.shotnumber}_t={self.time}s.h5"
+        return f"aug_data/profiles_IDF_{self.shotnumber}_t={self.time}s.h5"
+
 
     @property
     def as_dict(self):
         profile_data = {
-            "radius":               self.raidus
+            "radius":               self.radius,
             "bootstrap_current":    self.bootstrap_current,
             "electron_density":     self.electron_density,
             "electron_temperature": self.electron_temperature,
@@ -90,6 +97,7 @@ class IDF:
             "effective_charge":     self.effective_charge
         }
         return profile_data
+
 
 
 class IDE:
@@ -105,6 +113,7 @@ class IDE:
         self.shotnumber = shotnumber
         self.time = time
 
+
     def load(self):
         """
         Load IDE equilibrium data from either pre-downloaded loadfile or directly from AUG shotfile.
@@ -119,8 +128,9 @@ class IDE:
             
         return self.loadfile
 
+ 
     @property
     def loadfile(self):
-        return f"aug_data/equilibrium_{self.shotnumber}_t={self.time}s.h5"
+        return f"aug_data/equilibrium_IDE_{self.shotnumber}_t={self.time}s.h5"
 
 
