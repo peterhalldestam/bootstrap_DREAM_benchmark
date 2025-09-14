@@ -1,6 +1,8 @@
 # Benchmark bootstrap implementaion in DREAM against AUG experimental data
 import matplotlib.pyplot as plt
 
+from DREAM.Settings.Equations.EquationException import EquationException
+
 import AUG_data
 import generate
 
@@ -18,87 +20,101 @@ params = {
 }
 plt.rcParams.update(params)
 
+LABELS = {
+    "Zeff": (r"$Z_{\rm eff}$", ""),
+    "ne": (r"$n_e$", "[$10^{19}$ m$^{-3}$]"),
+    "ni": (r"$n_i$", "[$10^{19}$ m$^{-3}$]"),
+}
 
-def compare_bootstrap_current(shotnumber, time, Zimp, fix_Zeff, ax):
+
+def compare_bootstrap_current(shotnumber, time, Zimp, ax, free="Zeff", plot_exp=True, **kwargs):
     """
     Set up and run DREAM simulation with input data from experiment and compare bootstrap currents.
 
     int shotnumber: AUG shotnumber to load input data for.
     float time:     Timepoint in AUG shot to load input data.
     int Zimp:       Charge number of impurity species.
-    bool fix_Zeff:  If True, fixes effective charge from experiment, otherwise fixes ion density.
     plt.Axes ax:    Pyplot Axes object used for plotting.
+    str free:       Don't fix one of 'Zeff', 'ne', 'ni'.
     """
     # bootstrap current from simulation
-    do = generate.run_simulation(shotnumber, time, Zimp, fix_Zeff)
+    do = generate.run_simulation(shotnumber, time, Zimp, free)
     r_sim = do.grid.r
     jbs_sim = do.eqsys.j_bs.data[-1,:] * do.grid.FSA_BOverBmin2
-    ax.plot(r_sim, jbs_sim * 1e-3, c="r", label="DREAM")
+    ax.plot(r_sim, jbs_sim * 1e-3, label="DREAM" if plot_exp else None, **kwargs, zorder=1)
 
     # bootstrap current from experiment
+    if plot_exp:
+        idf = AUG_data.IDF(shotnumber, time)
+        profile_data = idf.load()
+        r_exp = profile_data["radius"]
+        jbs_exp = profile_data["bootstrap_current"]
+        ax.plot(r_exp, jbs_exp * 1e-3, c="b", label="IDA", zorder=2)
+
+
+def plot_ion_densities(shotnumber, time, Zimp, ax, free="Zeff"):
+    """
+    Plots the two ion densities for the fully ionised deuterium and impurity species.
+
+    int shotnumber: AUG shotnumber to load input data for.
+    float time:     Timepoint in AUG shot to load input data.
+    int Zimp:       Charge number of impurity species.
+    plt.Axes ax:    Pyplot Axes object used for plotting.
+    str free:       Don't fix one of 'Zeff', 'ne', 'ni'.    
+    """
+    # load experimental data
     idf = AUG_data.IDF(shotnumber, time)
     profile_data = idf.load()
+
+    # calculate ion densites based of free profile
+    nD, nZ = generate.get_ion_densities(free, profile_data, Zimp)
+
+    # plot profiles
+    r = profile_data["radius"]
+    ax.plot(r, nD, c="m", label="deuterium")
+    ax.plot(r, nZ, c="c", label="impurity")
+
+
+def compare_free_profile(shotnumber, time, Zimp, ax, free="Zeff", plot_exp=True, **kwargs):
+    """
+    Compare free profiles ('Zeff', 'ne', or 'ni') depending on ion density configuration.
+
+    int shotnumber: AUG shotnumber to load input data for.
+    float time:     Timepoint in AUG shot to load input data.
+    int Zimp:       Charge number of impurity species.
+    plt.Axes ax:    Pyplot Axes object used for plotting.
+    str free:       Don't fix one of 'Zeff', 'ne', 'ni'.    
+    bool plot_exp:  If True, plot the experimental reference data.
+    """
+    # load simulation
+    do = generate.run_simulation(shotnumber, time, Zimp, free, verbose=False)
+
+    # load relevant experimental data
+    idf = AUG_data.IDF(shotnumber, time)
+    profile_data = idf.load()
+
+    match free:
+        case "Zeff":
+            y_sim = do.other.fluid.Zeff.data[-1,:]
+            y_exp = profile_data["effective_charge"]
+
+        case "ne":
+            y_sim = do.eqsys.n_cold.data[1,:]
+            y_exp = profile_data["electron_density"]
+
+        case "ni":
+            y_sim = do.eqsys.N_i.data[1,:,:].sum(axis=0)
+            y_exp = profile_data["ion_density"]
+
+    r_sim = do.grid.r
     r_exp = profile_data["radius"]
-    jbs_exp = profile_data["bootstrap_current"]
-    ax.plot(r_exp, jbs_exp * 1e-3, c="b", label="IDA")
+
+    # plot profiles from both simulation and experiment
+    ax.plot(r_sim, y_sim, label="DREAM" if plot_exp else None, **kwargs, zorder=1)
+    if plot_exp:
+        ax.plot(r_exp, y_exp, c='b', label="IDA", zorder=2)
 
 
-def compare_ion_density(shotnumber, time, Zimp, ax):
-    """
-    Compare ion density used in simulation (when fixing effective charge) with experimental data.
-
-    int shotnumber: AUG shotnumber to load input data for.
-    float time:     Timepoint in AUG shot to load input data.
-    int Zimp:       Charge number of impurity species.
-    plt.Axes ax:    Pyplot Axes object used for plotting.
-    """
-    idf = AUG_data.IDF(shotnumber, time)
-    profile_data = idf.load()
-    
-    # relevant profiles
-    r = profile_data["radius"]
-    ne = profile_data["electron_density"]
-    ni = profile_data["ion_density"]
-    Zeff = profile_data["effective_charge"]
-
-    # ion density in simulation
-    nD = ne * (Zimp - Zeff) / (Zimp - 1)
-    nZ = ne * (Zeff - 1) / (Zimp * (Zimp - 1))         
-    ni_sim = nD + nZ
-    ax.plot(r, ni_sim * 1e-19, c="r")
-
-    # ion density from experiment
-    ni_exp = ni
-    ax.plot(r, ni_exp * 1e-19, c="b")
-
-
-def compare_effective_charge(shotnumber, time, Zimp, ax):
-    """
-    Compare effective charge used in simulation (when fixing ion density) with experimental data.
-
-    int shotnumber: AUG shotnumber to load input data for.
-    float time:     Timepoint in AUG shot to load input data.
-    int Zimp:       Charge number of impurity species.
-    plt.Axes ax:    Pyplot Axes object used for plotting.
-    """
-    idf = AUG_data.IDF(shotnumber, time)
-    profile_data = idf.load()
-    
-    # relevant profiles
-    r = profile_data["radius"]
-    ne = profile_data["electron_density"]
-    ni = profile_data["ion_density"]
-    Zeff = profile_data["effective_charge"]
-
-    # effective charge in simulation
-    nD = (ne - ni) / (Zimp - 1)
-    nZ = (Zimp * ni - ne) / (Zimp - 1)
-    Zeff_sim = (nD + Zimp**2 * nZ) / ne
-    ax.plot(r, Zeff_sim, c="r")
-
-    # effective charge from experiment
-    Zeff_exp = Zeff
-    ax.plot(r, Zeff_exp, c="b")
 
 
 
@@ -110,27 +126,37 @@ def main():
     parser.add_argument(dest="shotnumber", type=int, help="AUG shot to load experimental data of")
     parser.add_argument(dest="time", type=float, help="Time at which to load input data")
     parser.add_argument("--Zimp", type=int, default=6, help="Charge number of single impurity species (fully ionised)")
-    parser.add_argument("--fix_Zeff", action="store_true", help="Fix effective charge, not ion density, from experiment")
+    parser.add_argument("--free", type=str, default="Zeff", help="Don't fix one of 'Zeff'. 'ne', and 'ni")
+    parser.add_argument("--scan_Zimp", action="store_true", help="Plot scan in impurity species and compare with experimental data")
     args = parser.parse_args()
+    
+    assert args.free in {"Zeff", "ne", "ni"}
+    assert args.Zimp > 1
 
-    fig, (ax1, ax2) = plt.subplots(nrows=2, sharex=True)
+    fig, ax = plt.subplots(sharex=True)
+    
+    if args.scan_Zimp:
 
-    # plot bootstrap current
-    compare_bootstrap_current(args.shotnumber, args.time, args.Zimp, args.fix_Zeff, ax1)
-    ax1.set_ylabel(r"$\langle j_{\rm bs}\rangle$ [kA]")
-    ax2.set_xlabel(r"$r$ [m]")
+        # colour based on impurity charge number
+        norm = plt.Normalize(0, args.Zimp)
+        cmap = plt.get_cmap("Reds")
 
-    # plot either ion density or effective charge
-    if args.fix_Zeff:
-        compare_ion_density(args.shotnumber, args.time, args.Zimp, ax2)
-        ax2.set_ylabel(r"$n_i$ [$10^{19}$ m$^{-3}$]")
+        # obtain DREAM simulations with different impurity species and plot bootstrap current
+        for Zimp in range(2, 1+args.Zimp):
+            colour = cmap(norm(Zimp))
+            try:
+                compare_bootstrap_current(args.shotnumber, args.time, Zimp, ax, args.free, plot_exp=(Zimp==2), c=colour)
+            except EquationException:
+                continue
     else:
-        compare_effective_charge(args.shotnumber, args.time, args.Zimp, ax2)
-        ax2.set_ylabel(r"$Z_{\rm eff}$")
+        # obtain DREAM simulation and plot bootstrap current
+        compare_bootstrap_current(args.shotnumber, args.time, args.Zimp, ax, args.free)
+     
+    ax.set_title(f"AUG {args.shotnumber} @{args.time}s")
+    ax.legend()
+    ax.set_ylabel(r"$\langle j_{\rm bs} B\rangle / B_{\rm min}$ [kA]")
+    ax.set_xlabel(r"$r$ [m]")
 
-    ax1.legend(loc="upper left")
-    ax1.set_title(f"AUG {args.shotnumber} @{args.time}s, impurity $Z={args.Zimp}$")
-    plt.subplots_adjust(hspace=0)
     plt.show()
 
 
