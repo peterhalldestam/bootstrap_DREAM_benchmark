@@ -24,9 +24,9 @@ class IDF:
             "bootstrap_current"
             "electron_density"
             "electron_temperature"
+            "ion_density"
             "ion_temperature"
             "effective_charge"
-            ("ion_density") <-- not explicitly used in DREAM, but compared with
 
         int shotnumber: AUG shot to obtain data for.
         float time:     Timepoint of profiles in seconds.
