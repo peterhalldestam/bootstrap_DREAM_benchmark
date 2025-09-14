@@ -1,0 +1,69 @@
+\documentclass{notes}
+\usepackage{physics}
+\usepackage{color}
+\usepackage{nth}
+\usepackage{soul}
+\usepackage{float}
+
+\newcommand{\jbs}{j_{\rm bs}}
+\newcommand{\Te}{T_e}
+\renewcommand{\ne}{n_e}
+\renewcommand{\ni}{n_i}
+\newcommand{\Ti}{T_i}
+\newcommand{\nD}{n_{\rm D}}
+\newcommand{\TD}{T_{\rm D}}
+\newcommand{\Zeff}{Z_{\rm eff}}
+\newcommand{\nZ}{n_Z}
+\newcommand{\Z}{Z}
+
+\begin{document}
+
+\title{Ion density configurations in bootstrap benchmark}
+\author{Peter Halldestam}
+\date{September 2025}
+\maketitle
+
+\noindent
+The DREAM implementation of the bootstrap current model by A.~Redl \textit{et al.} (2021) is benchmarked against AUG experimental data (from IDA framework).
+In most shotfiles in the AUG shotfile database (ISIS), the bootstrap current density in the diagnostic \texttt{AUGD:IDF} is based on an older rendition of the same model by O.~Sauter \textit{et al.} (1999), but the differences should be minimal.
+In any case, we will not aim for a 100\% perfect match.
+This is mainly because we shall not prescribe from experiment the effective charge number $\Zeff(r)$, electron density $\ne(r)$, and ion density $\ni(r)$ all three simultanously.
+We will approximate the distribution of ion charge state densities in our plasma with a fully ionised deuterium main species and a fully ionised impurity species with charge $\Z$.
+A better match would require a more complex set of ion species, and their respective charge state distributions, but such a self-consistent setup is beyond the scope of this simple benchmark. 
+This document contains the three possible ion density configurations of $\nD$ and $\nZ$ based on what experimental profile one wants to leave out from the DREAM simulation.
+
+The three profiles can be used as constraints the two ion densities $\nD(r)$ and $\nZ(r)$.
+These are the following (left IDA data, right simulation setup)
+\begin{align}
+	\ni &= \nD + \nZ,\label{eq:def_ion_density}\\
+	\ne &= \nD + \Z\nZ,\label{eq:quasi_neutrality}\\
+	\Zeff &= \frac{\nD+\Z^2\nZ}{\nD+\Z\nZ},\label{eq:effective_charge}
+\end{align}
+The bootstrap current is primarily a function of the (logarithmic gradients of) electron and ion densities and temperatures, and it depends relatively weakly on the effective charge.
+Thus, the simulation setup without using experimental $\Zeff$ results in a better agreement with the IDA data.
+
+
+\subsubsection*{With $\ne$ \& $\ni$ ($\Zeff$ free)}
+By combinding the definition of the total ion density \eqref{eq:def_ion_density} and quasi-neutrality condition \eqref{eq:quasi_neutrality}, we obtain the following ion densities as functions of $\ne$, $\ni$ and $\Z$:
+\begin{align}
+	\nD = \frac{\Z\ni-\ne}{\Z-1},\quad
+	\nZ = \frac{\ne-\ni}{\Z-1}.
+\end{align}
+
+\subsubsection*{With $\Zeff$ \& $\ni$ ($\ne$ free)}
+By combining \eqref{eq:def_ion_density} and the definition of the effective charge number \eqref{eq:effective_charge}, we obtain the following ion densities as functions of $\ni$, $\Zeff$ and $\Z$:
+\begin{align}
+	\nD = \ni\frac{\Z(\Z-\Zeff)}{(\Z-1)(\Z-\Zeff+1)},\quad
+	\nZ = \ni\frac{\Zeff-1}{\Z^2-\Zeff(\Z-1)-1}
+\end{align}
+
+
+\subsubsection*{With $\ne$ \& $\Zeff$ ($\ni$ free)}
+By combining \eqref{eq:quasi_neutrality} and \eqref{eq:effective_charge}, we obtain the following ion densities as functions of $\ne$¸ $\Zeff$, and $\Z$:
+\begin{align}
+	\nD = \ne\frac{\Z-\Zeff}{\Z-1},\quad
+	\nZ = \ne\frac{\Zeff-1}{\Z(\Z-1)}.
+\end{align}
+
+\end{document}
+
