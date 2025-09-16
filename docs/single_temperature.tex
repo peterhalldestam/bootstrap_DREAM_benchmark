@@ -1,0 +1,83 @@
+\documentclass{notes}
+\usepackage{physics}
+\usepackage{color}
+\usepackage{nth}
+\usepackage{soul}
+\usepackage{float}
+
+\newcommand{\La}{\mathcal{L}_{31}}
+\newcommand{\Lb}{\mathcal{L}_{32}}
+\newcommand{\fsa}[1]{\left\langle#1\right\rangle}
+
+\newcommand{\ft}{f_{\rm t}}
+\newcommand{\nue}{\nu_e^*}
+\newcommand{\nui}{\nu_i^*}
+\newcommand{\jbs}{j_{\rm bs}}
+\newcommand{\Te}{T_e}
+\renewcommand{\ne}{n_e}
+\renewcommand{\ni}{n_i}
+\newcommand{\wi}{w_i}
+\newcommand{\Ti}{T_i}
+\newcommand{\Zeff}{Z_{\rm eff}}
+
+\begin{document}
+
+\title{Single-temperature bootstrap current formula}
+\author{Peter Halldestam}
+\date{September 2025}
+\maketitle
+
+\noindent
+The bootstrap current model by A.~Redl \textit{et al.} (2021) is being implemented in DREAM.
+This model provides the following formula for this current density 
+\begin{align}
+	\frac{\jbs}{B}
+	=-\frac{G}{\fsa{B^2}\psi'}
+	\bigg\{
+	\La\frac{p}{n}\pdv{\ne}{r}
+	&+\overbrace{\La\sum_i\left[\frac{p}{n}-(1+\alpha)\frac{2\wi}{3\ni}\right]\pdv{\ni}{r}}^{\star}\notag\\
+	&+(\La+\Lb)\ne\pdv{\Te}{r}
+	+\underbrace{\La(1+\alpha)\frac{2}{3}\sum_i\pdv{\wi}{r}}_{\star\star}
+	\bigg\}.
+	\label{eq:jbs}
+\end{align}
+Here, the total density $n$ and pressure $p$ are given by
+\begin{equation}
+	n=\ne+\sum_i\ni,\qquad
+	p=\ne\Te+\frac{2}{3}\sum_i\wi.
+	\label{eq:pressure}
+\end{equation}
+In particular, the model provides analytical expressions for the three coefficients $\La$, $\Lb$, and $\alpha$, that all depend on the fraction of trapped particles $\ft(r)$, the effective charge number $\Zeff(r)$, and the electron collisionality $\nue(r)$ (or for $\alpha$, the collisionality $\nui(r)$ of the \textit{main} ion, usually deuterium or hydrogen).
+
+Using the formula in equation \eqref{eq:jbs} let's us calculate $\jbs$ for any composition of ions (indexed $i$).
+However, it is not uncommon to simplify simulations and assume single-temperature ($\Ti=\Te,\,\forall i$).
+For this case, we need to adjust the formula such that $\wi=3\ni\Te/2$ for all ions.
+The total pressure in \eqref{eq:pressure} can now be expressed simply as $p=n\Te$, with $n$ being the same total density as before.
+
+Changing to a single-temperature model affects some of the terms in \eqref{eq:jbs}.
+Starting with term labeled ``$\star$'' we get
+\begin{align*}
+	(\star)
+	&=\La\sum_i\left[\Te-(1+\alpha)\Te\right]\pdv{\ni}{r}\\
+	&=-\La\alpha\Te\sum_i\pdv{\ni}{r}
+\end{align*}
+Likewise, the other term results in
+\begin{align*}
+	(\star\star)
+	&=\La(1+\alpha)\sum_i\left(\ni\pdv{\Te}{r}+\pdv{\ni}{r}\Te\right)\\
+	&=\La(1+\alpha)\left(\sum_i\ni\right)\pdv{\Te}{r}
+	+\La(1+\alpha)\Te\sum_i\pdv{\ni}{r}.
+\end{align*}
+We see that ``$\star$'' cancels with a part of the last term in ``$\star\star$'', leaving the coefficient $\alpha$ only acting on the $\partial\Te/\partial r$ term. 
+Gathering everything gives us the single-temperature bootstrap current formula
+\begin{align*}
+	\frac{\jbs}{B}
+	=-\frac{G}{\fsa{B^2}\psi'}
+	\bigg\{
+	\La\frac{p}{n}\pdv{\ne}{r}
+	+\left[(\La+\Lb)\ne+\La(1+\alpha)\sum_i\ni\right]\pdv{\Te}{r}
+	+\La\Te\sum_i\pdv{\ni}{r}
+	\bigg\}
+\end{align*}
+
+\end{document}
